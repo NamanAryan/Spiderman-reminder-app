@@ -18,8 +18,9 @@ npm install     # also generates the icons and the web texture
 npm run dev     # electron-vite dev server + Electron, with HMR
 npm run build   # typecheck + bundle to out/
 npm start       # run the built app
-npm run build:win   # NSIS installer into dist/
-npm run assets      # regenerate icons + web texture
+npm run pack    # unpacked build into dist/win-unpacked, for quick testing
+npm run dist    # full NSIS installer into dist/
+npm run assets  # regenerate icons + web texture
 ```
 
 ## The three windows
@@ -182,6 +183,48 @@ off into it cleanly.
   is what looked like a React logo.
 - **No status dots, badges, or empty-state help text anywhere.** When a list is
   empty it shows the heading and nothing else.
+
+## Packaging
+
+`npm run dist` produces a Windows installer:
+
+```
+dist/Spider Reminders Setup 1.0.0.exe
+```
+
+Per-user install, no admin required, Start Menu entry only. The desktop shortcut
+is deliberately off; flip `build.nsis.createDesktopShortcut` in package.json to
+change that. `npm run pack` skips the installer and leaves a runnable app in
+`dist/win-unpacked` for faster testing.
+
+The build config lives in the `build` field of package.json. Windows is the only
+configured target.
+
+Two things that will bite you:
+
+**The build is unsigned.** electron-builder reports `no signing info identified,
+signing is skipped`, so Windows SmartScreen warns anyone who runs the installer
+until they click through *More info -> Run anyway*. Fixing that needs a paid
+code-signing certificate.
+
+**electron-builder's winCodeSign download fails on Windows without Developer
+Mode.** The archive contains macOS `.dylib` symlinks, and creating symlinks needs
+elevated privileges, so extraction aborts with `Cannot create symbolic link: A
+required privilege is not held by the client` and takes the whole build with it.
+Either enable Developer Mode (Settings -> Privacy & security -> For developers),
+or extract the archive yourself without the part that breaks:
+
+```bash
+7za x "%LOCALAPPDATA%/electron-builder/Cache/winCodeSign/<downloaded>.7z"   -o"%LOCALAPPDATA%/electron-builder/Cache/winCodeSign/winCodeSign-2.6.0"   -xr!darwin -y
+```
+
+The `darwin/` folder is the only part with symlinks and a Windows build never
+touches it. Clearing that cache brings the failure back.
+
+## Releases
+
+Built installers are published as GitHub Release assets rather than committed;
+`dist/` is ignored. Tag the release to match `version` in package.json.
 
 ## Stack
 
