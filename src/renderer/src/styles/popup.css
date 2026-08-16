@@ -1,0 +1,128 @@
+/* The popup window is flush with the top of the screen. Everything inside hangs
+   off a single thread, so the card reads as being lowered into the corner
+   rather than sliding into it — and the reminder is spoken, not displayed:
+   a comic speech balloon with its tail pointing up at Spider-Man's head.
+
+   The balloon is the one deliberately high-contrast surface in the app. It has
+   to sit on top of any wallpaper, and a white balloon with black text is what a
+   speech bubble looks like. */
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.rig {
+  position: absolute;
+  top: 34px;
+  left: 22px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  will-change: transform;
+}
+
+/* Overlong on purpose: it stays anchored off-screen for the whole travel of
+   the drop, and hands off to the web line drawn inside the artwork itself. */
+.rig .thread {
+  height: 1400px;
+}
+
+.rig-spider {
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6));
+}
+
+.bubble-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bubble {
+  position: relative;
+  width: 100%;
+  margin-top: 12px;
+  padding: 16px 18px;
+  background: #f6f8fd;
+  color: #0b1020;
+  border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* Tail points up at his head, which is the lowest part of the artwork
+   because he's hanging upside down. */
+.bubble-tail {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 20px;
+  height: 10px;
+  margin-left: -10px;
+  background: #f6f8fd;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.bubble-text {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+  font-weight: 500;
+  word-break: break-word;
+  /* Long tasks wrap to four lines, then ellipsis — the balloon keeps its shape. */
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.popup-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* These float on the transparent window, so each one carries its own ground. */
+.pill {
+  flex: 1;
+  height: 36px;
+  border-radius: 999px;
+  background: #141b2e;
+  border: 1px solid var(--line-strong);
+  color: var(--web);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
+}
+
+.pill:hover {
+  background: #212b47;
+  border-color: var(--mute);
+}
+
+.pill-primary {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+
+.pill-primary:hover {
+  background: var(--red-bright);
+  border-color: var(--red-bright);
+}
+
+.popup-note {
+  margin: 9px 0 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #141b2e;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}

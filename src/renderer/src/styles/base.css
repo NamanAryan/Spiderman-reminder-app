@@ -1,0 +1,226 @@
+/* =============================================================================
+   Spider Reminders — shared foundation
+
+   Palette note: a true neutral near-black ground, with the suit's red and blue
+   as accents that are kept apart — red for the primary action and anything
+   overdue, blue for active/focus state. Nothing else is coloured.
+
+   Type: one family, the native Windows UI font. Size, weight and colour do the
+   work — no second display face, no condensed widths, no all-caps. Numbers use
+   tabular figures so clock times still line up in a column.
+   ========================================================================== */
+
+:root {
+  /* Classic suit: a true neutral near-black ground, with the suit's red and
+     blue as accents that never sit next to each other. Most of the interface
+     is greyscale; colour marks the primary action and anything overdue. */
+  --ink: #0a0a0c;
+  --ink-raised: #141417;
+  --ink-hover: #1c1c21;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+
+  --web: #ededf0;
+  --mute: #85858f;
+  --mute-dim: #5c5c66;
+
+  --red: #c81e29;
+  --red-bright: #e03340;
+  --red-wash: rgba(200, 30, 41, 0.12);
+
+  --blue: #1f4e8c;
+  --blue-bright: #2f6bb8;
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ink);
+  color: var(--web);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  cursor: default;
+  user-select: none;
+}
+
+/* Frameless transparent windows (popup, quick-add) paint nothing themselves. */
+body.transparent-body {
+  background: transparent;
+}
+
+/* The web line the popup and quick-add bar hang from. It runs up past the top
+   of the screen, so it has to stay legible over whatever wallpaper is behind
+   it — hence the dark halo under a light hairline. */
+.thread {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    rgba(237, 237, 240, 0) 0%,
+    rgba(237, 237, 240, 0.28) 70%,
+    rgba(237, 237, 240, 0.7) 100%
+  );
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+}
+
+/* --- primitives ----------------------------------------------------------- */
+
+/* Section markers: quiet and small rather than letterspaced caps. */
+.eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mute-dim);
+}
+
+/* Anything that reads as a figure — clock times, counts, paths, key hints. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The UA stylesheet forces monospace on these; we want one family everywhere. */
+code,
+kbd {
+  font-family: inherit;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--web);
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  outline: none;
+  user-select: text;
+  transition: border-color 120ms var(--ease-out);
+}
+
+input:hover,
+select:hover {
+  border-color: var(--line-strong);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--blue-bright);
+}
+
+select {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue-bright);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--web);
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
+}
+
+.btn:hover {
+  background: var(--ink-hover);
+  border-color: var(--line-strong);
+}
+
+.btn-primary {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: var(--red-bright);
+  border-color: var(--red-bright);
+}
+
+.btn-primary:disabled,
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  color: var(--mute);
+}
+
+.btn-ghost:hover {
+  color: var(--web);
+}
+
+/* Thin scrollbars that read as part of the ink field. */
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+  background-clip: content-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

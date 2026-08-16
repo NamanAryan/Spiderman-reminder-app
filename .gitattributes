@@ -1,0 +1,8 @@
+# Normalise line endings: LF in the repository, native in the working tree.
+# Set before the first commit so history never carries mixed endings.
+* text=auto
+
+# Generated binaries must never be line-ending converted.
+*.png binary
+*.ico binary
+*.icns binary
