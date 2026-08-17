@@ -1,3 +1,6 @@
+import type { HeroId } from './heroes'
+import type { Tone } from './voice'
+
 export type Repeat = 'none' | 'daily' | 'weekly'
 
 // --- scheduled reminders ----------------------------------------------------
@@ -34,6 +37,12 @@ export interface Todo {
   carriedFrom: string | null
   /** Last time a nudge showed this specific todo, so nudges rotate. */
   lastNudgedAt: number | null
+  /**
+   * Snoozed from a nudge popup: this todo is held back from nudges until then.
+   * It stays on today's list throughout — snoozing quiets the interruption, it
+   * doesn't defer the task.
+   */
+  snoozedUntil: number | null
 }
 
 // --- history ----------------------------------------------------------------
@@ -57,7 +66,14 @@ export interface Settings {
   shortcut: string
   /** Global chord that toggles Do Not Disturb. */
   dndShortcut: string
+  /** The default snooze, used by the popup's main Snooze button. */
   snoozeMinutes: number
+  /**
+   * The alternatives offered behind the popup's Snooze button, in minutes.
+   * Sorted and de-duplicated on write; an empty list hides the menu and leaves
+   * just the one-click default.
+   */
+  snoozePresets: number[]
 
   /** While on, nothing pops up at all — reminders or nudges. */
   dnd: boolean
@@ -72,6 +88,19 @@ export interface Settings {
 
   /** Day key we last resolved the carry-over prompt for, so we ask once a day. */
   rolloverHandledDay: string | null
+
+  /** Who appears in the popup, unless the kind that fired has an override. */
+  heroId: HeroId
+  /**
+   * Per-popup-kind overrides. A kind that isn't listed — or is listed as null —
+   * falls back to `heroId`, so switching the global default moves everything
+   * that hasn't been pinned.
+   */
+  heroOverrides: Partial<Record<PopupKind, HeroId | null>>
+  /** Whether heroes speak in their own voice or in neutral wording. */
+  tone: Tone
+  /** Show the streak and totals widget at the top of Today. */
+  statsWidget: boolean
 }
 
 // --- popup ------------------------------------------------------------------
@@ -84,12 +113,18 @@ export interface PopupPayload {
   kind: PopupKind
   /** Reminder id or todo id, depending on `kind`. */
   id: string
-  /** The line Spider-Man says, with the task already woven in. */
+  /** The line the hero says, with the task already woven in. */
   say: string
+  /** Resolved by the main process from the global default plus any override. */
+  heroId: HeroId
   /** Small line under the buttons — "+3 more left today", "2 more waiting". */
   note: string | null
   soundEnabled: boolean
   snoozeMinutes: number
+  /** Alternative snooze lengths for the popup's menu; may be empty. */
+  snoozePresets: number[]
+  /** Current streak in days, so the hero can mention it when it's worth it. */
+  streak: number
   /** Changes on every firing, so the animation replays. */
   firedAt: number
 }
@@ -137,6 +172,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcut: 'Control+Shift+Space',
   dndShortcut: 'Control+Shift+D',
   snoozeMinutes: 10,
+  snoozePresets: [5, 15, 30, 60],
 
   dnd: false,
 
@@ -146,5 +182,10 @@ export const DEFAULT_SETTINGS: Settings = {
   nudgeMaxMinutes: 120,
   nudgesEnabled: true,
 
-  rolloverHandledDay: null
+  rolloverHandledDay: null,
+
+  heroId: 'spiderman',
+  heroOverrides: {},
+  tone: 'in-character',
+  statsWidget: true
 }

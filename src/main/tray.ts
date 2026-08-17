@@ -1,5 +1,5 @@
-import { app, Menu, nativeImage, Tray } from 'electron'
-import { resourcePath } from './assets'
+import { app, Menu, Tray } from 'electron'
+import { activeAppName, activeHero, heroIcon } from './identity'
 import * as db from './db'
 import { getCurrentShortcut } from './shortcuts'
 import { isDnd, toggleDnd } from './dnd'
@@ -10,12 +10,23 @@ let tray: Tray | null = null
 export function createTray(): Tray {
   if (tray) return tray
 
-  const image = nativeImage.createFromPath(resourcePath('tray.png')).resize({ width: 16, height: 16 })
-  tray = new Tray(image)
-  tray.setToolTip('Spider Reminders')
+  tray = new Tray(trayImage())
+  tray.setToolTip(activeAppName())
   tray.on('click', () => revealMainWindow())
   refreshTrayMenu()
   return tray
+}
+
+function trayImage(): Electron.NativeImage {
+  return heroIcon(activeHero(), 'tray').resize({ width: 16, height: 16 })
+}
+
+/** The hero changed: swap the tray's icon and tooltip, then rebuild its menu. */
+export function refreshTrayIdentity(): void {
+  if (!tray) return
+  tray.setImage(trayImage())
+  tray.setToolTip(activeAppName())
+  refreshTrayMenu()
 }
 
 /** The menu shows the live shortcut and pending count, so rebuild it on change. */
@@ -40,7 +51,7 @@ export function refreshTrayMenu(): void {
           refreshTrayMenu()
         }
       },
-      { label: 'Open Spider Reminders', click: () => revealMainWindow() },
+      { label: `Open ${activeAppName()}`, click: () => revealMainWindow() },
       {
         label: 'Quick add',
         accelerator: shortcut ?? undefined,

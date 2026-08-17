@@ -1,13 +1,16 @@
 # Spider Reminders
 
-A local-only desktop app with two ways of being reminded of things, and one
-mascot delivering both: Spider-Man lowers himself into the top-right corner of
-your screen on a web line and says it in a speech balloon.
+A local-only desktop app with two ways of being reminded of things, and a
+superhero delivering both: your chosen hero lowers into the top-right corner of
+your screen and says it in a speech balloon.
 
 - **Scheduled reminders** fire at a time you pick, once or on a repeat.
 - **Daily todos** have no time at all. During your work hours the app picks one
   at random and nudges you about it, at a random interval, until the list is
   clear.
+
+Pick from six heroes in Settings. Choosing one renames the app, swaps its icon,
+retints the whole interface and changes what it says to you — see [Heroes](#heroes).
 
 No account, no server, no sync — everything lives in one JSON file on this machine.
 
@@ -45,8 +48,9 @@ shows **one** pending todo, then rolls again. It goes silent the moment the list
 is clear, and outside work hours entirely. Least-recently-nudged todos come up
 first, so a long list rotates instead of fixating on one task.
 
-The nudge popup offers **Done** (completes that specific todo) and **Not now**
-(closes; the todo stays pending for a future nudge).
+The nudge popup offers **Done** (completes that todo), **Snooze** (stops the
+nudging for a while — the todo stays on today's list) and **Not now** (closes; the
+todo stays pending for a future nudge).
 
 Defaults, all editable in Settings: work hours **10:00–19:00**, interval
 **45–120 minutes**. Ranges that wrap past midnight are handled.
@@ -93,6 +97,103 @@ With no time phrase at all it lands 15 minutes out and tells you.
 The shortcut is rebindable in Settings. If the chord you pick is already owned by
 another app, the change is rejected and the previous shortcut stays live.
 
+## Heroes
+
+Six heroes ship, chosen in **Settings → Hero**. Picking one changes the app's
+name, its icon, the whole interface's accent colours, the background texture and
+what it says to you.
+
+| Hero | id | Primary | Secondary | Emblem | Background |
+| ---- | -- | ------- | --------- | ------ | ---------- |
+| Spider-Man | `spiderman` | `#C41E3A` | `#1B3A6B` | web mask | radial web |
+| Iron Man | `ironman` | `#A6151C` | `#FFB800` | faceplate | HUD dial |
+| Captain America | `cap` | `#3B5998` | `#C8102E` | shield and star | shield banding |
+| Thor | `thor` | `#7A1F2B` | `#8C8C8C` | Mjolnir | forked lightning |
+| Black Widow | `blackwidow` | `#1A1A1A` | `#A6151C` | hourglass | hourglass on a tactical weave |
+| Wolverine | `wolverine` | `#F2C037` | `#1B3A6B` | three claws | three raked claw swipes |
+
+The roster lives in `src/shared/heroes.ts`, in `shared/` rather than the renderer
+because the main process resolves the hero before the popup payload is sent.
+
+Alongside the global default you can pin a **different hero per popup kind** —
+one for scheduled reminders, another for random nudges — and set **Tone** to
+either *In character* (each hero's own lines) or *Plain* (neutral wording).
+
+### What follows the hero, and what can't
+
+Runtime: window title, taskbar and tray icon, tray tooltip and menu, every accent
+colour, the background texture, the balloon rim, and the voice lines.
+
+Build-time, so it stays `Spider Reminders`: the installer, the executable, the
+Start Menu shortcut and the appId. electron-builder writes those once. The data
+file keeps its own name too — renaming it would orphan every stored reminder.
+
+### Placeholder artwork
+
+Only Spider-Man has a real animation. The other five point `lottiePath` at his
+file and are **recoloured to their own primary**, so the roster is visually
+distinct today without inventing artwork. Swapping in a real export is meant to be
+a one-string edit:
+
+1. Drop the file into `src/renderer/assets/heroes/`.
+2. Change that hero's `lottiePath` in `heroes.ts`.
+
+Nothing else changes. Assets are resolved through a build-time glob over that
+folder rather than an import per hero, so a new file needs no new import
+statement; `isPlaceholder()` is derived from `lottiePath`, so the "borrowing
+Spider-Man's animation" note in Settings clears itself.
+
+`lottiePath` is matched on its **basename, ignoring the extension**. The configured
+paths say `.json` because these began as Lottie exports, but what Lottie produced
+is SMIL SVG — so `assets/heroes/thor.json` and `assets/heroes/thor.svg` both
+resolve to `thor.svg`. Genuine Lottie JSON would need a player library, which this
+project deliberately doesn't carry.
+
+`render` on a hero entry overrides the viewBox, settle time or backing-rect strip
+for an export that doesn't frame like the default. It's optional — omit it and the
+defaults apply.
+
+### Contrast
+
+Four of the six primaries are darker than the interface they sit on; Black Widow's
+`#1A1A1A` is 1.14:1 against `#0A0A0C`, effectively invisible. Rather than change
+the configured values, `onDark()` lifts lightness in HSL only where a colour has to
+read on the dark ground — thread, streak figure, progress bar, selected ring,
+artwork tint. Hue is preserved, and a colour that already clears 3:1 is returned
+unchanged. The configured value is what Settings shows and what the balloon rim
+uses, since that sits on near-white.
+
+Button text colour is computed from the fill's luminance rather than fixed to
+white, because the roster spans Iron Man's `#FFB800` and Spider-Man's `#1B3A6B`.
+
+### Adding a hero
+
+1. Add an entry to `HERO_IDS` and `HEROES` in `src/shared/heroes.ts`.
+2. Add a voice bank to `VOICES` in `src/shared/voice.ts`.
+3. Add an emblem to `EMBLEMS` in `scripts/gen-icons.js` and a motif to `MOTIFS` in
+   `scripts/gen-web.js` — both throw if a hero has no entry, so nothing ships
+   half-themed.
+4. Run `npm run assets`.
+
+## Streaks and stats
+
+The widget above today's list shows the current streak, today's progress, the
+week's total and your best run. Toggle it under **Settings → Progress**; it stays
+hidden until there's at least one day on record.
+
+A streak counts **consecutive days you cleared the whole list**. Two rules worth
+knowing:
+
+- A day with **no todos breaks it**. The streak means "days you finished what you
+  set out to do", and a day you never opened the app isn't one of those.
+- **Today is exempt while in progress.** An unfinished today leaves yesterday's
+  run standing until midnight, flagged *at risk*, rather than zeroing it at 00:01.
+
+Everything is derived from the stored todos and history in `shared/stats.ts`
+rather than kept as a counter. A counter has to be correct after every edit,
+delete, carry-over and midnight rollover, and rots the first time one path forgets
+to update it.
+
 ## Do not disturb
 
 `Ctrl+Shift+D` from anywhere, a toggle in Settings, or the tray menu. While it's
@@ -107,18 +208,23 @@ active; clicking them lifts it. No dot, no colour, no badge.
 
 ## When something fires
 
-Spider-Man drops a short distance into the top-right corner, settles with one
-small bounce, and speaks in a comic balloon whose tail points up at his head. He
-waits — nothing auto-dismisses.
+Your hero drops a short distance into the top-right corner, settles with one
+small bounce, and speaks in a comic balloon whose tail points up at their head.
+They wait — nothing auto-dismisses.
 
-The task is woven into what he says rather than tacked on, and the wording is
+The task is woven into what they say rather than tacked on, and the wording is
 picked from the item's id and firing time, so one popup never changes its mind
-mid-life but consecutive ones vary.
+mid-life but consecutive ones vary. Each hero has their own lines — see
+[Heroes](#heroes).
 
 - **Done** — one-off reminders are marked complete; recurring ones roll forward to
   their next occurrence. Logged to history either way.
-- **Snooze** — pushes the next fire out by 10 minutes (configurable) without
-  touching the underlying schedule, so a daily reminder stays daily.
+- **Snooze** — a split button. The left half takes your default (10 minutes,
+  configurable); the arrow opens the other lengths you have configured. On a
+  reminder it pushes the next fire out without touching the underlying schedule,
+  so a daily reminder stays daily. On a nudge it only quiets the nudging — the
+  todo stays on today's list, because snoozing an interruption should never
+  silently defer the work.
 
 If several reminders come due at once they queue; the balloon shows how many are
 waiting behind it.
@@ -151,10 +257,11 @@ electron-store for SQL means rewriting that file and nothing else.
 
 ## About the animation
 
-`animation_spider.svg` is a **SMIL-animated SVG** (a Lottie export), not Lottie
-JSON, so `lottie-react` can't play it. It's inlined and driven through the SVG
-timeline API instead — `setCurrentTime` to rewind, `pauseAnimations` to stop.
-Three quirks of the export are corrected in `SpiderAnimation.tsx`:
+`spiderman.svg` is a **SMIL-animated SVG** (a Lottie export), not Lottie JSON, so
+`lottie-react` can't play it. It's inlined and driven through the SVG timeline API
+instead — `setCurrentTime` to rewind, `pauseAnimations` to stop. Three quirks of
+the export are corrected in `HeroAnimation.tsx`, each now read from config rather
+than hardcoded:
 
 1. It opens with an opaque white 32×32 rect (Lottie's backing "solid" layer),
    which paints a white square over the whole card. It's stripped at module load.
@@ -166,21 +273,35 @@ Three quirks of the export are corrected in `SpiderAnimation.tsx`:
 The artwork carries its own web line at the top, which is why the CSS thread hands
 off into it cleanly.
 
+It is also **the only hero animation that exists**. The other five borrow it,
+recoloured to their own primary — see [Heroes](#heroes) for how to drop in a real
+one.
+
 ## Look
 
-- **Palette** — a true neutral near-black ground (`#0A0A0C`). The suit's red
-  (`#C81E29`) marks the primary action and anything overdue; the suit's blue
-  (`#1F4E8C`) marks active and focus state. They never sit next to each other,
-  and nothing else in the interface is coloured.
-- **Web texture** — generated by `scripts/gen-web.js` into `styles/web.css` as an
-  inline SVG data URI, anchored to the top-right of the window at ~5% stroke
-  opacity. Opacity is baked into the stroke because a CSS `background-image`
-  can't carry its own. Not applied to the pop-up: that window is transparent, so
-  a faint web there would sit on the desktop rather than on a surface.
-- **Icon** — `scripts/gen-icons.js` draws the mask (red ground, web lines from
-  the crown, two tilted eyes) with no image dependencies. It is set explicitly on
-  the BrowserWindow; without that a dev run shows Electron's default atom, which
-  is what looked like a React logo.
+- **Palette** — a true neutral near-black ground (`#0A0A0C`). Accent colour comes
+  from the active hero: their **primary** carries identity (balloon rim, thread,
+  focus rings, nav underline, streak figure) and their **secondary** carries
+  action (primary buttons, toggles, highlights).
+- **Semantic colour stays fixed** — overdue items and destructive buttons are
+  always red (`#E03340`), whichever hero is active. Black Widow's near-black and
+  Wolverine's yellow would destroy both signals, so red means *late or dangerous*
+  and the hero colour means *identity*.
+- **Background texture** — generated per hero by `scripts/gen-web.js` into
+  `styles/web.css`, anchored to the top-right of the window at 3–5.5% opacity.
+  Each hero gets their own motif rather than a recoloured web: Spider-Man's radial
+  web, Iron Man's HUD dial, Captain America's shield banding, Thor's lightning,
+  Black Widow's hourglass on a tactical weave, Wolverine's three raked claw
+  swipes. Emitted as
+  `[data-hero='<id>']` rules, so switching is one attribute on the root element.
+  Opacity is baked into the stroke because a CSS `background-image` can't carry
+  its own. Not applied to the pop-up: that window is transparent, so a faint
+  texture there would sit on the desktop rather than on a surface.
+- **Icon** — `scripts/gen-icons.js` draws one emblem per hero with no image
+  dependencies, into `resources/heroes/<id>-{tray,icon}.png`. Colours are read
+  from `shared/heroes.ts`, so there is one palette in the repo. The icon is set
+  explicitly on the BrowserWindow; without that a dev run shows Electron's
+  default atom, which is what looked like a React logo.
 - **No status dots, badges, or empty-state help text anywhere.** When a list is
   empty it shows the heading and nothing else.
 
@@ -246,18 +367,21 @@ src/
     scheduler.ts   node-cron 15s beat — scheduled reminders
     nudges.ts      node-cron 1min beat — random todo nudges in work hours
     popup.ts       one popup window, two producers: shared presentation queue
+    identity.ts    the app's live name and icon, which follow the active hero
     windows.ts     the three windows and their geometry
     ipc.ts         every ipcMain handler
     shortcuts.ts   global shortcut registration
     autostart.ts   login item
     tray.ts        tray icon and menu
   preload/       contextBridge surface — no raw ipcRenderer in renderers
-  shared/        types, the IPC contract, time maths, parser, Spidey lines
+  shared/        types, the IPC contract, time maths, parser, hero roster,
+                 per-hero voice lines, streak/stats derivation
   renderer/
     src/main/      main window
     src/popup/     pop-up window
     src/quickadd/  quick-add bar
-    src/shared/    SpiderAnimation, Icon, sound
+    src/shared/    HeroAnimation, hero asset loader, hero theme hook, Icon, sound
     src/styles/    base tokens + per-window CSS
-scripts/gen-icons.js   generates tray/app PNGs with zero image deps
+scripts/gen-icons.js   per-hero emblem PNGs, zero image deps
+scripts/gen-web.js     per-hero background textures as SVG data URIs
 ```

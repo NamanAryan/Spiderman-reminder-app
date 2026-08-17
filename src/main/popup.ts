@@ -2,7 +2,9 @@ import * as db from './db'
 import { getPopupWindow, hidePopupWindow, showPopupWindow } from './windows'
 import { isDue } from '../shared/time'
 import { speak } from '../shared/voice'
-import type { PopupKind, PopupPayload } from '../shared/types'
+import { resolveHeroId, type HeroId } from '../shared/heroes'
+import { computeStreak } from '../shared/stats'
+import type { PopupKind, PopupPayload, Settings } from '../shared/types'
 
 /**
  * One popup window, two producers. Scheduled reminders and random nudges both
@@ -84,6 +86,16 @@ export function present(): void {
   hidePopupWindow()
 }
 
+/**
+ * Which hero this kind of popup shows: its own override if one is pinned,
+ * otherwise the global default. Resolved here rather than in the renderer so the
+ * popup window is handed a hero id it can trust — a stale id left in the config
+ * by an older build degrades to the default instead of rendering nothing.
+ */
+function heroFor(kind: PopupKind, settings: Settings): HeroId {
+  return resolveHeroId(settings.heroOverrides?.[kind] ?? settings.heroId)
+}
+
 function reminderPayload(id: string): PopupPayload | null {
   const reminder = db.getReminder(id)
   if (!reminder || !isDue(reminder)) return null
@@ -91,14 +103,18 @@ function reminderPayload(id: string): PopupPayload | null {
   db.markFired(id)
   const settings = db.getSettings()
   const firedAt = Date.now()
+  const heroId = heroFor('reminder', settings)
 
   return {
     kind: 'reminder',
     id,
-    say: speak('reminder', reminder.text, id + firedAt),
+    say: speak('reminder', reminder.text, id + firedAt, heroId, settings.tone),
+    heroId,
     note: queue.length > 0 ? `${queue.length} more waiting` : null,
     soundEnabled: settings.soundEnabled,
     snoozeMinutes: settings.snoozeMinutes,
+    snoozePresets: settings.snoozePresets ?? [],
+    streak: computeStreak(db.listTodos()).current,
     firedAt
   }
 }
@@ -110,16 +126,22 @@ function nudgePayload(id: string): PopupPayload | null {
   db.markTodoNudged(id)
   const settings = db.getSettings()
   const firedAt = Date.now()
-  // Everything still open today, minus the one we're about to show.
-  const remaining = db.pendingTodosForNudge(todo.day).filter((t) => t.id !== id).length
+  const heroId = heroFor('nudge', settings)
+  // Everything still open today, minus the one we're about to show. Counts open
+  // todos rather than nudgeable ones, so snoozing an item doesn't make the tally
+  // claim the rest of the list vanished with it.
+  const remaining = db.openTodosForDay(todo.day).filter((t) => t.id !== id).length
 
   return {
     kind: 'nudge',
     id,
-    say: speak('nudge', todo.text, id + firedAt),
+    say: speak('nudge', todo.text, id + firedAt, heroId, settings.tone),
+    heroId,
     note: remaining > 0 ? `+${remaining} more left today` : null,
     soundEnabled: settings.soundEnabled,
     snoozeMinutes: settings.snoozeMinutes,
+    snoozePresets: settings.snoozePresets ?? [],
+    streak: computeStreak(db.listTodos()).current,
     firedAt
   }
 }

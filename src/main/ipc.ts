@@ -6,7 +6,8 @@ import { forget, resolveActive } from './popup'
 import { applyAutoLaunch, isAutoLaunchEnabled } from './autostart'
 import { registerShortcut } from './shortcuts'
 import { setDnd, toggleDnd } from './dnd'
-import { refreshTrayMenu } from './tray'
+import { refreshTrayIdentity, refreshTrayMenu } from './tray'
+import { applyWindowIdentity } from './identity'
 import {
   getMainWindow,
   hideQuickAddWindow,
@@ -141,6 +142,11 @@ export function registerIpc(): void {
     if (patch.dnd !== undefined && patch.dnd !== previous.dnd) {
       setDnd(next.dnd)
     }
+    // A hero switch renames and re-icons the app itself, not just its colours.
+    if (patch.heroId !== undefined && patch.heroId !== previous.heroId) {
+      applyWindowIdentity(getMainWindow())
+      refreshTrayIdentity()
+    }
     // Any change to the nudge window invalidates the pending delay.
     resetNudgeClock()
     afterWrite()
@@ -165,18 +171,31 @@ export function registerIpc(): void {
   })
 
   // --- popup ----------------------------------------------------------------
-  ipcMain.handle('popup:action', (_e, kind: 'reminder' | 'nudge', id: string, action: PopupAction) => {
-    if (kind === 'reminder') {
-      if (action === 'done') db.completeReminder(id)
-      else if (action === 'snooze') db.snoozeReminder(id, db.getSettings().snoozeMinutes)
-      // 'dismiss' leaves a reminder exactly as it was; it will come round again.
-    } else {
-      if (action === 'done') db.setTodoCompleted(id, true)
-      // 'dismiss' leaves the todo pending for a later random nudge.
+  ipcMain.handle(
+    'popup:action',
+    (_e, kind: 'reminder' | 'nudge', id: string, action: PopupAction, minutes?: number) => {
+      // The popup can offer several snooze lengths; anything it doesn't send, or
+      // sends out of range, falls back to the configured default.
+      const settings = db.getSettings()
+      const snoozeFor =
+        typeof minutes === 'number' && minutes >= 1 && minutes <= 10080
+          ? minutes
+          : settings.snoozeMinutes
+
+      if (kind === 'reminder') {
+        if (action === 'done') db.completeReminder(id)
+        else if (action === 'snooze') db.snoozeReminder(id, snoozeFor)
+        // 'dismiss' leaves a reminder exactly as it was; it will come round again.
+      } else {
+        if (action === 'done') db.setTodoCompleted(id, true)
+        // Snoozing a nudge quiets it for a while; the todo stays on today's list.
+        else if (action === 'snooze') db.snoozeTodo(id, snoozeFor)
+        // 'dismiss' leaves the todo pending for a later random nudge.
+      }
+      resolveActive(id)
+      afterWrite()
     }
-    resolveActive(id)
-    afterWrite()
-  })
+  )
 
   // The popup window is mostly empty space; the renderer reports whether the
   // pointer is actually over the card so we only capture clicks when it is.

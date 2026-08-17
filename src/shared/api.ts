@@ -56,7 +56,8 @@ export interface RendererApi {
   }
   popup: {
     onShow: (cb: (payload: PopupPayload) => void) => () => void
-    action: (kind: PopupKind, id: string, action: PopupAction) => Promise<void>
+    /** `minutes` overrides the configured snooze length; ignored by other actions. */
+    action: (kind: PopupKind, id: string, action: PopupAction, minutes?: number) => Promise<void>
     setInteractive: (interactive: boolean) => void
   }
   quickAdd: {

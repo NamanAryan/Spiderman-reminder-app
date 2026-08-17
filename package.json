@@ -68,6 +68,10 @@
       {
         "from": "resources/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "resources/heroes",
+        "to": "heroes"
       }
     ],
     "win": {

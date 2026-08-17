@@ -1,5 +1,5 @@
 import { Icon } from '@renderer/shared/Icon'
-import type { HistoryEntry, Reminder, Todo } from '@shared/types'
+import type { HistoryEntry, Reminder, Settings, Todo } from '@shared/types'
 import { dayKey, formatDayLabel, formatTime } from '@shared/time'
 import { idleLine } from '@shared/voice'
 
@@ -8,6 +8,7 @@ interface Props {
   reminders: Reminder[]
   todos: Todo[]
   today: string
+  settings: Settings | null
 }
 
 interface Day {
@@ -42,7 +43,13 @@ function buildDays(history: HistoryEntry[], todos: Todo[], today: string): Day[]
     .sort((a, b) => (a.key < b.key ? 1 : -1))
 }
 
-export function HistoryView({ history, reminders, todos, today }: Props): React.JSX.Element {
+export function HistoryView({
+  history,
+  reminders,
+  todos,
+  today,
+  settings
+}: Props): React.JSX.Element {
   const days = buildDays(history, todos, today)
   // A one-off you completed can be put back on the schedule from here.
   const completedIds = new Set(reminders.filter((r) => r.completed).map((r) => r.id))
@@ -58,7 +65,11 @@ export function HistoryView({ history, reminders, todos, today }: Props): React.
         )}
       </header>
 
-      {days.length === 0 && <p className="empty-quote">{idleLine('history', today)}</p>}
+      {days.length === 0 && (
+        <p className="empty-quote">
+          {idleLine('history', today, settings?.heroId, settings?.tone)}
+        </p>
+      )}
 
       {days.map((day) => {
           const done = day.todos.filter((t) => t.completed).length

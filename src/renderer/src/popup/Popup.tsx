@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion'
-import { SpiderAnimation } from '@renderer/shared/SpiderAnimation'
+import { HeroAnimation } from '@renderer/shared/HeroAnimation'
 import { playThwip } from '@renderer/shared/sound'
+import { getHero, heroCssVars } from '@shared/heroes'
+import { formatSnooze } from '@shared/time'
 import type { PopupAction, PopupPayload } from '@shared/types'
 
 /**
@@ -24,16 +26,21 @@ export function Popup(): React.JSX.Element {
     })
   }, [])
 
+  // Open state of the snooze menu, reset whenever a new item arrives.
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  useEffect(() => setSnoozeOpen(false), [payload?.firedAt])
+
   const resolve = useCallback(
-    (action: PopupAction) => {
+    (action: PopupAction, minutes?: number) => {
       if (!payload || resolving.current) return
       resolving.current = true
       const { kind, id } = payload
       // Clear first so AnimatePresence can retract the card, then commit.
       setPayload(null)
+      setSnoozeOpen(false)
       window.api.popup.setInteractive(false)
       window.setTimeout(
-        () => void window.api.popup.action(kind, id, action),
+        () => void window.api.popup.action(kind, id, action, minutes),
         reducedMotion ? 0 : 340
       )
     },
@@ -44,11 +51,15 @@ export function Popup(): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Enter') resolve('done')
-      if (e.key === 'Escape') resolve(payload?.kind === 'nudge' ? 'dismiss' : 'snooze')
+      if (e.key === 'Escape') {
+        // Escape closes the menu first, so it isn't a trap you can't back out of.
+        if (snoozeOpen) setSnoozeOpen(false)
+        else resolve('snooze')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [resolve, payload])
+  }, [resolve, snoozeOpen])
 
   const rigVariants: Variants = reducedMotion
     ? {
@@ -74,10 +85,28 @@ export function Popup(): React.JSX.Element {
 
   const isNudge = payload?.kind === 'nudge'
 
+  // Who fires is decided in the main process and arrives on the payload, so the
+  // popup never assumes a hero — it looks up whoever it was sent.
+  const hero = payload ? getHero(payload.heroId) : null
+
+  // The default already has its own button, so it doesn't need a menu row too.
+  const presets = (payload?.snoozePresets ?? []).filter((m) => m !== payload?.snoozeMinutes)
+
+  // One line of small print. The queue note is the more urgent of the two, so a
+  // streak only speaks up when there's nothing else to say — and only once it's
+  // long enough to be worth protecting.
+  const footnote =
+    payload?.note ?? (payload && payload.streak >= 2 ? `${payload.streak} day streak` : null)
+
   return (
-    <div className="stage">
+    <div
+      className="stage"
+      // Set on the stage rather than the rig so the accent survives the exit
+      // animation, which unmounts everything inside AnimatePresence.
+      style={hero ? (heroCssVars(hero) as React.CSSProperties) : undefined}
+    >
       <AnimatePresence>
-        {payload && (
+        {payload && hero && (
           <motion.div
             key={payload.id + payload.firedAt}
             className="rig"
@@ -93,7 +122,12 @@ export function Popup(): React.JSX.Element {
           >
             <span className="thread" aria-hidden="true" />
 
-            <SpiderAnimation className="rig-spider" width={84} playToken={payload.firedAt} />
+            <HeroAnimation
+              hero={hero}
+              className="rig-hero"
+              width={84}
+              playToken={payload.firedAt}
+            />
 
             <motion.div
               className="bubble-wrap"
@@ -110,18 +144,65 @@ export function Popup(): React.JSX.Element {
                 <button className="pill pill-primary" onClick={() => resolve('done')}>
                   Done
                 </button>
-                {isNudge ? (
+
+                {/* Snooze is now offered for nudges too: the difference is what
+                    it means. On a reminder it moves the next fire; on a nudge it
+                    only quiets the interruption, leaving the todo on the list. */}
+                <div className="pill-split">
+                  <button
+                    className="pill pill-split-main"
+                    onClick={() => resolve('snooze')}
+                    title={
+                      isNudge
+                        ? 'Stop nudging about this for a while'
+                        : 'Push this reminder out'
+                    }
+                  >
+                    Snooze {formatSnooze(payload.snoozeMinutes)}
+                  </button>
+                  {presets.length > 0 && (
+                    <button
+                      className="pill pill-split-more"
+                      aria-label="Other snooze lengths"
+                      aria-expanded={snoozeOpen}
+                      onClick={() => setSnoozeOpen((open) => !open)}
+                    >
+                      <svg width="9" height="6" viewBox="0 0 9 6" aria-hidden="true">
+                        <path
+                          d="M1 1l3.5 3.5L8 1"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </button>
+                  )}
+
+                  {snoozeOpen && presets.length > 0 && (
+                    <div className="snooze-menu" role="menu">
+                      {presets.map((minutes) => (
+                        <button
+                          key={minutes}
+                          role="menuitem"
+                          className="snooze-option"
+                          onClick={() => resolve('snooze', minutes)}
+                        >
+                          {formatSnooze(minutes)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {isNudge && (
                   <button className="pill" onClick={() => resolve('dismiss')}>
                     Not now
-                  </button>
-                ) : (
-                  <button className="pill" onClick={() => resolve('snooze')}>
-                    Snooze {payload.snoozeMinutes}m
                   </button>
                 )}
               </div>
 
-              {payload.note && <p className="popup-note">{payload.note}</p>}
+              {footnote && <p className="popup-note">{footnote}</p>}
             </motion.div>
           </motion.div>
         )}

@@ -70,8 +70,8 @@ const api: RendererApi = {
       ipcRenderer.on('popup:show', handler)
       return () => ipcRenderer.off('popup:show', handler)
     },
-    action: (kind: PopupKind, id: string, action: PopupAction): Promise<void> =>
-      ipcRenderer.invoke('popup:action', kind, id, action),
+    action: (kind: PopupKind, id: string, action: PopupAction, minutes?: number): Promise<void> =>
+      ipcRenderer.invoke('popup:action', kind, id, action, minutes),
     // The popup window is mostly empty space; the renderer reports whether the
     // pointer is actually over the card so clicks pass through the rest.
     setInteractive: (interactive: boolean): void =>

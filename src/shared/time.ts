@@ -43,6 +43,18 @@ export function relativeTime(ts: number, now = Date.now()): string {
   return RELATIVE.format(Math.round(diff / WEEK), 'week')
 }
 
+/**
+ * A snooze length as "45m" / "1h" / "1h 30m" / "1d". Terse because it has to fit
+ * inside the popup's narrow pills as well as the Settings list.
+ */
+export function formatSnooze(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
+}
+
 export function formatDateTime(ts: number): string {
   return new Date(ts).toLocaleString(undefined, {
     weekday: 'short',
@@ -88,6 +100,18 @@ export function dayKey(ts: number = Date.now()): string {
 export function dayKeyStart(key: string): number {
   const [y, m, d] = key.split('-').map(Number)
   return new Date(y, m - 1, d).getTime()
+}
+
+/**
+ * The day key `delta` calendar days from this one. Calendar arithmetic rather
+ * than adding DAY in milliseconds, so walking a streak backwards doesn't skip or
+ * repeat a day across a DST boundary.
+ */
+export function shiftDay(key: string, delta: number): string {
+  const [y, m, d] = key.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  date.setDate(date.getDate() + delta)
+  return dayKey(date.getTime())
 }
 
 export function formatDayLabel(key: string, now: number = Date.now()): string {

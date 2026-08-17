@@ -5,6 +5,7 @@ import { SettingsView } from './SettingsView'
 import { TodayView } from './TodayView'
 import { UpcomingView } from './UpcomingView'
 import { useAppData } from './useAppData'
+import { useHeroTheme } from '@renderer/shared/useHeroTheme'
 
 type Page = 'today' | 'upcoming' | 'history' | 'settings' | 'add'
 
@@ -21,6 +22,11 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<Page>('today')
   const [returnTo, setReturnTo] = useState<Page>('today')
   const { reminders, todos, history, settings, info, rollover, today, now } = useAppData()
+
+  // Retints the whole window — nav, buttons, focus rings, toggles — whenever the
+  // default hero changes. Applied at the document root rather than on a wrapper,
+  // so nothing is left on the old palette.
+  useHeroTheme(settings?.heroId)
 
   const openAdd = (): void => {
     setReturnTo(page === 'add' ? returnTo : page)
@@ -57,11 +63,26 @@ export function App(): React.JSX.Element {
 
       <main className="content">
         {page === 'today' && (
-          <TodayView todos={todos} today={today} rollover={rollover} onAdd={openAdd} />
+          <TodayView
+            todos={todos}
+            history={history}
+            today={today}
+            rollover={rollover}
+            settings={settings}
+            onAdd={openAdd}
+          />
         )}
-        {page === 'upcoming' && <UpcomingView reminders={reminders} now={now} onAdd={openAdd} />}
+        {page === 'upcoming' && (
+          <UpcomingView reminders={reminders} now={now} settings={settings} onAdd={openAdd} />
+        )}
         {page === 'history' && (
-          <HistoryView history={history} reminders={reminders} todos={todos} today={today} />
+          <HistoryView
+            history={history}
+            reminders={reminders}
+            todos={todos}
+            today={today}
+            settings={settings}
+          />
         )}
         {page === 'settings' && settings && <SettingsView settings={settings} info={info} />}
         {page === 'add' && <AddView onDone={() => setPage(returnTo)} />}

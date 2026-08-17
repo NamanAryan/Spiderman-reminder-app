@@ -2,9 +2,24 @@
  * Generates the tray and application icons as PNGs with no image dependencies —
  * a tiny supersampled rasteriser plus Node's built-in zlib for PNG encoding.
  *
- * The mark is the mask: red ground, dark web lines radiating from the crown,
- * and the two eye shapes. The eyes are what make it readable at 16px, so they
- * are drawn large and high-contrast; the web is deliberately faint at that size.
+ * One icon per hero. Each hero gets their OWN emblem, not a recoloured copy of
+ * someone else's: a web mask only means Spider-Man, so putting one on Thor reads
+ * as a bug rather than as theming. The marks are drawn from primitives here, in
+ * each character's own iconography:
+ *
+ *   Spider-Man       web mask with the two tilted eye shapes
+ *   Iron Man         faceplate with slit eyes and a mouth vent
+ *   Captain America  concentric shield with a five-point star
+ *   Thor             Mjolnir — blocky head, short handle
+ *   Black Widow      hourglass
+ *   Wolverine        three claw slashes
+ *
+ * These are original simplified geometric marks, not reproductions of anyone's
+ * official logo — the same rule the voice lines in `shared/voice.ts` follow.
+ *
+ * Colours come from `src/shared/heroes.ts` so there is one palette in the repo:
+ * the ground is the hero's primary (lifted where it would be invisible) and the
+ * emblem is their secondary.
  *
  * Run via `npm run icons` (also wired to postinstall).
  */
@@ -13,11 +28,30 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 
 const OUT_DIR = path.join(__dirname, '..', 'resources')
+const HERO_DIR = path.join(OUT_DIR, 'heroes')
 const SS = 4 // supersampling factor, downsampled at the end for smooth edges
 
-const RED = [200, 30, 41] // #C81E29
-const DARK = [10, 10, 12] // #0A0A0C
-const EYE = [237, 237, 240] // #EDEDF0
+// --- hero palette, loaded from the single source of truth --------------------
+
+/** heroes.ts is TypeScript and has no imports, so a bare transform is enough. */
+function loadHeroes() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'shared', 'heroes.ts'), 'utf8')
+  const js = require('esbuild').transformSync(src, { loader: 'ts', format: 'cjs' }).code
+  const mod = { exports: {} }
+  new Function('exports', 'require', 'module', js)(mod.exports, require, mod)
+  return mod.exports
+}
+
+const HEROES = loadHeroes()
+
+const rgb = (hex) => {
+  const n = parseInt(hex.replace('#', ''), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
+
+const DARK = [10, 10, 12] // #0A0A0C, the app's ground
+const LIGHT = [237, 237, 240] // #EDEDF0
 
 // --- raster helpers ---------------------------------------------------------
 
@@ -27,8 +61,8 @@ function makeCanvas(size) {
 
 function blend(c, x, y, rgb, alpha) {
   if (x < 0 || y < 0 || x >= c.size || y >= c.size || alpha <= 0) return
-  // Everything is clipped to the disc, so web lines can be authored as long
-  // rays without spilling past the edge of the mark.
+  // Everything is clipped to the disc, so emblems can be authored as long rays
+  // or oversized shapes without spilling past the edge of the mark.
   if (c.clip && Math.hypot(x + 0.5 - c.clip.cx, y + 0.5 - c.clip.cy) > c.clip.r) return
   const i = (y * c.size + x) * 4
   const a = Math.min(1, alpha)
@@ -108,58 +142,213 @@ function fillPolygon(c, points, rgb) {
   }
 }
 
-/** Scale a polygon about its own centroid — used to inset the eye inside its outline. */
-function shrink(points, factor) {
-  const cx = points.reduce((s, p) => s + p[0], 0) / points.length
-  const cy = points.reduce((s, p) => s + p[1], 0) / points.length
-  return points.map(([x, y]) => [cx + (x - cx) * factor, cy + (y - cy) * factor])
+/** A regular n-point star, point-up. Returns normalised [x, y] pairs. */
+function starPoints(cx, cy, outer, inner, points = 5) {
+  const pts = []
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner
+    const a = (i * Math.PI) / points - Math.PI / 2
+    pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)])
+  }
+  return pts
 }
 
-// --- the icon itself --------------------------------------------------------
+// --- the emblems ------------------------------------------------------------
 
-function drawIcon(size) {
-  const c = makeCanvas(size * SS)
-  const S = size * SS
-  const u = (n) => n * S // normalised 0..1 -> pixels
+/**
+ * Each emblem is authored in a normalised 0..1 square and clipped to the disc.
+ * `u` converts to pixels; `ink` is the hero's emblem colour, `ground` the disc.
+ */
+const EMBLEMS = {
+  /** Web spokes and sagging arcs from the crown, plus the two tilted eyes. */
+  spiderman(c, u, ink) {
+    const cx = 0.5
+    const cy = 0.015
+    const lineW = u(0.0085)
+    const angles = [42, 62, 82, 98, 118, 138].map((d) => (d * Math.PI) / 180)
 
-  const R = 0.48
-  fillCircle(c, u(0.5), u(0.5), u(R), RED)
-  c.clip = { cx: u(0.5), cy: u(0.5), r: u(R) }
+    for (const a of angles) {
+      drawSegment(c, u(cx), u(cy), u(cx + 1.1 * Math.cos(a)), u(cy + 1.1 * Math.sin(a)), lineW, DARK)
+    }
+    for (const r of [0.3, 0.52, 0.76, 1]) {
+      for (let i = 0; i < angles.length - 1; i++) {
+        const a0 = angles[i]
+        const a1 = angles[i + 1]
+        const mid = (a0 + a1) / 2
+        const sag = r * 1.05 // arcs hang slightly below the straight chord
+        const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)]
+        const pm = [cx + sag * Math.cos(mid), cy + sag * Math.sin(mid)]
+        const p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)]
+        drawSegment(c, u(p0[0]), u(p0[1]), u(pm[0]), u(pm[1]), lineW, DARK)
+        drawSegment(c, u(pm[0]), u(pm[1]), u(p1[0]), u(p1[1]), lineW, DARK)
+      }
+    }
 
-  // Web: spokes from the crown plus three sagging arcs. Deliberately fine —
-  // at 16px it should read as texture, not as lines competing with the eyes.
-  const cx = 0.5
-  const cy = 0.015
-  const lineW = u(0.0085)
-  const angles = [42, 62, 82, 98, 118, 138].map((d) => (d * Math.PI) / 180)
+    // The eyes carry recognition at 16px, so they get the contrast budget.
+    for (const eye of [{ x: 0.315, tilt: -16 }, { x: 0.685, tilt: 16 }]) {
+      fillEllipseRot(c, u(eye.x), u(0.575), u(0.175), u(0.115), eye.tilt, DARK)
+      fillEllipseRot(c, u(eye.x), u(0.575), u(0.132), u(0.078), eye.tilt, LIGHT)
+    }
+  },
 
-  for (const a of angles) {
-    drawSegment(c, u(cx), u(cy), u(cx + 1.1 * Math.cos(a)), u(cy + 1.1 * Math.sin(a)), lineW, DARK)
-  }
-  for (const r of [0.3, 0.52, 0.76, 1]) {
-    for (let i = 0; i < angles.length - 1; i++) {
-      const a0 = angles[i]
-      const a1 = angles[i + 1]
-      const mid = (a0 + a1) / 2
-      const sag = r * 1.05 // arcs hang slightly below the straight chord
-      const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)]
-      const pm = [cx + sag * Math.cos(mid), cy + sag * Math.sin(mid)]
-      const p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)]
-      drawSegment(c, u(p0[0]), u(p0[1]), u(pm[0]), u(pm[1]), lineW, DARK)
-      drawSegment(c, u(pm[0]), u(pm[1]), u(p1[0]), u(p1[1]), lineW, DARK)
+  /** Faceplate: angular helmet, two slit eyes, a vented mouth. */
+  ironman(c, u, ink) {
+    const plate = [
+      [0.29, 0.255],
+      [0.71, 0.255],
+      [0.775, 0.46],
+      [0.665, 0.735],
+      [0.5, 0.815],
+      [0.335, 0.735],
+      [0.225, 0.46]
+    ].map(([x, y]) => [u(x), u(y)])
+    fillPolygon(c, plate, ink)
+
+    // Slit eyes, angled inward — the single most recognisable feature.
+    for (const eye of [{ x: 0.383, tilt: -9 }, { x: 0.617, tilt: 9 }]) {
+      fillEllipseRot(c, u(eye.x), u(0.455), u(0.105), u(0.042), eye.tilt, DARK)
+      fillEllipseRot(c, u(eye.x), u(0.452), u(0.082), u(0.026), eye.tilt, LIGHT)
+    }
+
+    // Mouth vent: one slot with two ribs, kept simple so it survives downsampling.
+    fillPolygon(
+      c,
+      [
+        [0.365, 0.625],
+        [0.635, 0.625],
+        [0.6, 0.7],
+        [0.4, 0.7]
+      ].map(([x, y]) => [u(x), u(y)]),
+      DARK
+    )
+    for (const x of [0.455, 0.545]) {
+      drawSegment(c, u(x), u(0.625), u(x), u(0.7), u(0.016), ink)
+    }
+  },
+
+  /** Concentric shield with a five-point star. */
+  cap(c, u, ink, ground) {
+    // Rings alternate the hero's two colours with white between them.
+    fillCircle(c, u(0.5), u(0.5), u(0.48), ink)
+    fillCircle(c, u(0.5), u(0.5), u(0.385), LIGHT)
+    fillCircle(c, u(0.5), u(0.5), u(0.3), ink)
+    fillCircle(c, u(0.5), u(0.5), u(0.225), ground)
+    fillPolygon(
+      c,
+      starPoints(0.5, 0.505, 0.2, 0.082).map(([x, y]) => [u(x), u(y)]),
+      LIGHT
+    )
+  },
+
+  /** Mjolnir: blocky head, short handle, weighted pommel. */
+  thor(c, u, ink) {
+    const head = [
+      [0.215, 0.315],
+      [0.285, 0.235],
+      [0.715, 0.235],
+      [0.785, 0.315],
+      [0.785, 0.5],
+      [0.715, 0.58],
+      [0.285, 0.58],
+      [0.215, 0.5]
+    ].map(([x, y]) => [u(x), u(y)])
+    fillPolygon(c, head, ink)
+
+    // A darker band across the head reads as the binding at any size.
+    fillPolygon(
+      c,
+      [
+        [0.215, 0.383],
+        [0.785, 0.383],
+        [0.785, 0.432],
+        [0.215, 0.432]
+      ].map(([x, y]) => [u(x), u(y)]),
+      mix(ink, DARK, 0.45)
+    )
+
+    fillPolygon(
+      c,
+      [
+        [0.437, 0.58],
+        [0.563, 0.58],
+        [0.563, 0.83],
+        [0.437, 0.83]
+      ].map(([x, y]) => [u(x), u(y)]),
+      mix(ink, DARK, 0.25)
+    )
+    fillCircle(c, u(0.5), u(0.845), u(0.072), ink)
+  },
+
+  /** Hourglass — two triangles meeting at the waist. */
+  blackwidow(c, u, ink) {
+    fillPolygon(
+      c,
+      [
+        [0.285, 0.215],
+        [0.715, 0.215],
+        [0.5, 0.5]
+      ].map(([x, y]) => [u(x), u(y)]),
+      ink
+    )
+    fillPolygon(
+      c,
+      [
+        [0.5, 0.5],
+        [0.715, 0.785],
+        [0.285, 0.785]
+      ].map(([x, y]) => [u(x), u(y)]),
+      ink
+    )
+  },
+
+  /** Three tapered claw slashes. */
+  wolverine(c, u, ink) {
+    const claws = [
+      { bx: 0.255, by: 0.86, tx: 0.375, ty: 0.13 },
+      { bx: 0.47, by: 0.89, tx: 0.53, ty: 0.11 },
+      { bx: 0.685, by: 0.86, tx: 0.63, ty: 0.13 }
+    ]
+    for (const { bx, by, tx, ty } of claws) {
+      const w = 0.062
+      fillPolygon(
+        c,
+        [
+          [bx - w, by],
+          [bx + w, by],
+          [tx + 0.012, ty],
+          [tx - 0.012, ty]
+        ].map(([x, y]) => [u(x), u(y)]),
+        ink
+      )
     }
   }
+}
 
-  // Eyes: large tilted teardrops with a heavy dark outline. These carry the
-  // recognition at small sizes, so they get the contrast budget.
-  const eyes = [
-    { x: 0.315, tilt: -16 },
-    { x: 0.685, tilt: 16 }
-  ]
-  for (const eye of eyes) {
-    fillEllipseRot(c, u(eye.x), u(0.575), u(0.175), u(0.115), eye.tilt, DARK)
-    fillEllipseRot(c, u(eye.x), u(0.575), u(0.132), u(0.078), eye.tilt, EYE)
-  }
+// --- drawing ----------------------------------------------------------------
+
+function drawIcon(hero, size) {
+  const c = makeCanvas(size * SS)
+  const S = size * SS
+  const u = (n) => n * S
+
+  // The ground keeps the hero's CONFIGURED primary, so Black Widow's black stays
+  // black rather than washing out to grey. Where that colour is too dark to have
+  // a visible edge on a dark taskbar, it gets a rim in the lifted variant instead
+  // of replacing the fill — the disc still reads as a disc, and the character's
+  // own colour survives.
+  const configured = rgb(hero.primaryColor)
+  const needsRim = HEROES.contrastRatio(hero.primaryColor, HEROES.INK) < 3
+  const ground = needsRim ? rgb(HEROES.onDark(hero.primaryColor)) : configured
+  const ink = rgb(hero.secondaryColor)
+
+  const R = 0.48
+  fillCircle(c, u(0.5), u(0.5), u(R), ground)
+  if (needsRim) fillCircle(c, u(0.5), u(0.5), u(R - 0.03), configured)
+  c.clip = { cx: u(0.5), cy: u(0.5), r: u(R) }
+
+  const emblem = EMBLEMS[hero.id]
+  if (!emblem) throw new Error(`no emblem defined for hero "${hero.id}"`)
+  emblem(c, u, ink, ground)
 
   return downsample(c, size)
 }
@@ -241,12 +430,27 @@ function encodePng(rgba, size) {
 
 // --- main -------------------------------------------------------------------
 
-fs.mkdirSync(OUT_DIR, { recursive: true })
-for (const [name, size] of [
-  ['tray.png', 32],
-  ['icon.png', 256]
-]) {
-  const file = path.join(OUT_DIR, name)
-  fs.writeFileSync(file, encodePng(drawIcon(size), size))
-  console.log(`wrote ${path.relative(process.cwd(), file)} (${size}x${size})`)
+fs.mkdirSync(HERO_DIR, { recursive: true })
+
+const SIZES = [
+  ['tray', 32],
+  ['icon', 256]
+]
+
+for (const hero of HEROES.HERO_LIST) {
+  for (const [kind, size] of SIZES) {
+    const file = path.join(HERO_DIR, `${hero.id}-${kind}.png`)
+    fs.writeFileSync(file, encodePng(drawIcon(hero, size), size))
+    console.log(`wrote ${path.relative(process.cwd(), file)} (${size}x${size})`)
+  }
+}
+
+// The default hero's pair is also written to resources/ under the plain names,
+// because electron-builder bakes those into the installer and the exe, which are
+// build-time identities that cannot follow a runtime hero switch.
+const fallback = HEROES.HEROES[HEROES.DEFAULT_HERO_ID]
+for (const [kind, size] of SIZES) {
+  const file = path.join(OUT_DIR, `${kind}.png`)
+  fs.writeFileSync(file, encodePng(drawIcon(fallback, size), size))
+  console.log(`wrote ${path.relative(process.cwd(), file)} (${size}x${size}, ${fallback.name} fallback)`)
 }

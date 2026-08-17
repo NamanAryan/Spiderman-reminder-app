@@ -10,3 +10,11 @@ export function resourcePath(name: string): string {
     ? join(process.resourcesPath, name)
     : join(__dirname, '../../resources', name)
 }
+
+/**
+ * A generated per-hero icon from `resources/heroes/`. Packaged builds get the
+ * whole folder via extraResources, so the path shape is the same either way.
+ */
+export function heroResourcePath(file: string): string {
+  return resourcePath(join('heroes', file))
+}

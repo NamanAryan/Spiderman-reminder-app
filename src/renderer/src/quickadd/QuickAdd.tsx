@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { parseQuickAdd } from '@shared/parse'
 import { formatDateTime, relativeTime, repeatLabel } from '@shared/time'
+import { useHeroThemeFromSettings } from '@renderer/shared/useHeroTheme'
 
 type Mode = 'reminder' | 'todo'
 
@@ -11,6 +12,10 @@ export function QuickAdd(): React.JSX.Element {
   const [openToken, setOpenToken] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const reducedMotion = useReducedMotion()
+
+  // This window is opened by a global shortcut and never notified of settings
+  // changes, so it refetches the hero each time the bar reappears.
+  useHeroThemeFromSettings(openToken)
 
   // Each time the shortcut brings the window back, start from a clean bar.
   useEffect(() => {

@@ -2,17 +2,27 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Icon } from '@renderer/shared/Icon'
 import { RolloverPrompt } from './RolloverPrompt'
-import type { Rollover, Todo } from '@shared/types'
+import { StatsWidget } from './StatsWidget'
+import type { HistoryEntry, Rollover, Settings, Todo } from '@shared/types'
 import { idleLine } from '@shared/voice'
 
 interface Props {
   todos: Todo[]
+  history: HistoryEntry[]
   today: string
   rollover: Rollover | null
+  settings: Settings | null
   onAdd: () => void
 }
 
-export function TodayView({ todos, today, rollover, onAdd }: Props): React.JSX.Element {
+export function TodayView({
+  todos,
+  history,
+  today,
+  rollover,
+  settings,
+  onAdd
+}: Props): React.JSX.Element {
   const mine = todos
     .filter((t) => t.day === today)
     .sort((a, b) => Number(a.completed) - Number(b.completed) || a.createdAt - b.createdAt)
@@ -22,6 +32,8 @@ export function TodayView({ todos, today, rollover, onAdd }: Props): React.JSX.E
   return (
     <div className="page">
       {rollover && <RolloverPrompt rollover={rollover} />}
+
+      {settings?.statsWidget && <StatsWidget todos={todos} history={history} today={today} />}
 
       <header className="page-head">
         <div>
@@ -38,7 +50,9 @@ export function TodayView({ todos, today, rollover, onAdd }: Props): React.JSX.E
       </header>
 
       {mine.length === 0 ? (
-        <p className="empty-quote">{idleLine('today', today)}</p>
+        <p className="empty-quote">
+          {idleLine('today', today, settings?.heroId, settings?.tone)}
+        </p>
       ) : (
         <ul className="list">
           <AnimatePresence initial={false}>

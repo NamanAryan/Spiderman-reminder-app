@@ -24,12 +24,34 @@
   --mute: #85858f;
   --mute-dim: #5c5c66;
 
+  /* Semantic colours, deliberately NOT hero-themed. Overdue has to read as late
+     and delete has to read as dangerous whichever hero is active — Black Widow's
+     near-black or Wolverine's yellow would destroy both signals. */
   --red: #c81e29;
   --red-bright: #e03340;
   --red-wash: rgba(200, 30, 41, 0.12);
 
   --blue: #1f4e8c;
   --blue-bright: #2f6bb8;
+
+  /* --- hero theme ---------------------------------------------------------
+     Set on document.documentElement at runtime by `applyHeroTheme`, so the whole
+     window retints when you switch hero. The values below are Spider-Man's, so
+     every window renders correctly before that runs and if it never does.
+
+     Two variants of each colour because the app has both a near-black ground and
+     a near-white speech balloon: the plain value is the configured one, `-on-dark`
+     is the same hue lifted to stay visible on the ink ground. See `heroCssVars`. */
+  --hero-primary: #c41e3a;
+  --hero-primary-on-dark: #c41e3a;
+  --hero-primary-fg: #ffffff;
+  --hero-secondary: #1b3a6b;
+  --hero-secondary-fg: #ffffff;
+  --hero-secondary-on-dark: #3f79d1;
+
+  /* Derived, so it follows the hero without a sixth JS-set property. Resolved at
+     use time, so it recomputes when --hero-primary-on-dark is overridden. */
+  --hero-primary-wash: color-mix(in srgb, var(--hero-primary-on-dark) 14%, transparent);
 
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
@@ -134,10 +156,12 @@ select:hover {
   border-color: var(--line-strong);
 }
 
+/* Focus and active state carry the hero's identity colour, on the lifted variant
+   since they're drawn on the ink ground. */
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  border-color: var(--blue-bright);
+  border-color: var(--hero-primary-on-dark);
 }
 
 select {
@@ -145,7 +169,7 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--blue-bright);
+  outline: 2px solid var(--hero-primary-on-dark);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -172,15 +196,19 @@ select {
   border-color: var(--line-strong);
 }
 
+/* The action colour, so it takes the secondary — the same colour the popup's Done
+   button uses for this hero, which is what makes the two windows read as one app.
+   The text colour is computed from that fill rather than fixed white, because the
+   roster spans Iron Man's #FFB800 and Thor's #8C8C8C. */
 .btn-primary {
-  background: var(--red);
-  border-color: var(--red);
-  color: #fff;
+  background: var(--hero-secondary);
+  border-color: var(--hero-secondary);
+  color: var(--hero-secondary-fg);
 }
 
 .btn-primary:hover {
-  background: var(--red-bright);
-  border-color: var(--red-bright);
+  background: color-mix(in srgb, var(--hero-secondary) 82%, #fff);
+  border-color: color-mix(in srgb, var(--hero-secondary) 82%, #fff);
 }
 
 .btn-primary:disabled,

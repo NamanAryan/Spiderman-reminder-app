@@ -7,6 +7,19 @@
    to sit on top of any wallpaper, and a white balloon with black text is what a
    speech bubble looks like. */
 
+/* Themed by the active hero, from properties set on .stage out of the payload.
+   Two colours, two jobs: the primary carries structure (the balloon rim, the web
+   thread), the secondary carries action (the Done button, menu highlights).
+
+   `--hero-primary` is the configured value and is used against the near-white
+   balloon, where a dark colour reads fine. `--hero-primary-on-dark` is the same
+   hue lifted to stay visible on the ink ground — four of the six configured
+   primaries are darker than the interface. See `heroCssVars`.
+
+   Defaults live on `:root` in base.css, so this window renders correctly before
+   a payload arrives; the inline properties on .stage override them per firing,
+   which is what lets a per-reminder-type hero override differ from the app's
+   default hero. */
 .stage {
   position: relative;
   width: 100%;
@@ -26,12 +39,23 @@
 }
 
 /* Overlong on purpose: it stays anchored off-screen for the whole travel of
-   the drop, and hands off to the web line drawn inside the artwork itself. */
+   the drop, and hands off to the web line drawn inside the artwork itself.
+
+   The primary is mixed in rather than used neat: the line has to stay legible as
+   a thread over any wallpaper, and a saturated hairline reads as a stray UI
+   element instead of something the hero is hanging from. Uses the lifted variant
+   because the thread hangs over the desktop, not over the balloon. */
 .rig .thread {
   height: 1400px;
+  background: linear-gradient(
+    to bottom,
+    rgba(237, 237, 240, 0) 0%,
+    color-mix(in srgb, var(--hero-primary-on-dark) 35%, rgba(237, 237, 240, 0.28)) 70%,
+    color-mix(in srgb, var(--hero-primary-on-dark) 40%, rgba(237, 237, 240, 0.7)) 100%
+  );
 }
 
-.rig-spider {
+.rig-hero {
   filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6));
 }
 
@@ -42,6 +66,13 @@
   align-items: center;
 }
 
+/* The fill stays the near-white a speech balloon has to be — the hero shows in
+   the rim and the cast shadow instead, so theming never costs the balloon its
+   contrast over an arbitrary wallpaper.
+
+   The rim uses the configured primary at full strength: it sits directly against
+   the near-white fill, so even Black Widow's #1A1A1A reads clearly there. The
+   outer glow uses the lifted variant, because that one falls on the desktop. */
 .bubble {
   position: relative;
   width: 100%;
@@ -50,7 +81,10 @@
   background: #f6f8fd;
   color: #0b1020;
   border-radius: 16px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 0 0 2px var(--hero-primary),
+    0 14px 34px rgba(0, 0, 0, 0.5),
+    0 10px 26px color-mix(in srgb, var(--hero-primary-on-dark) 24%, transparent);
 }
 
 /* Tail points up at his head, which is the lowest part of the artwork
@@ -106,15 +140,81 @@
   border-color: var(--mute);
 }
 
+/* Action colour, so this takes the secondary. The text colour is computed from
+   that fill's luminance rather than fixed to white, because the roster spans Iron
+   Man's #FFB800 and Spider-Man's #1B3A6B — white would be unreadable on the
+   light end. */
 .pill-primary {
-  background: var(--red);
-  border-color: var(--red);
-  color: #fff;
+  background: var(--hero-secondary);
+  border-color: var(--hero-secondary);
+  color: var(--hero-secondary-fg);
 }
 
 .pill-primary:hover {
-  background: var(--red-bright);
-  border-color: var(--red-bright);
+  background: color-mix(in srgb, var(--hero-secondary) 82%, #fff);
+  border-color: color-mix(in srgb, var(--hero-secondary) 82%, #fff);
+}
+
+/* Snooze is a split control: the left half takes the default immediately, the
+   right half opens the alternatives. Sharing one pill silhouette keeps the row
+   reading as two choices, not three. */
+.pill-split {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.pill-split-main {
+  flex: 1;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pill-split-more {
+  flex: none;
+  width: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: none;
+  color: var(--mute);
+}
+
+.pill-split-more:hover {
+  color: var(--web);
+}
+
+/* Opens upward: the popup sits at the top of the screen, but the card's own
+   buttons are at its bottom edge, so a downward menu would fall off the window. */
+.snooze-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 96px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #141b2e;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+
+.snooze-option {
+  padding: 7px 12px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--web);
+  transition: background-color 100ms var(--ease-out);
+}
+
+.snooze-option:hover {
+  background: color-mix(in srgb, var(--hero-secondary-on-dark) 30%, transparent);
 }
 
 .popup-note {
@@ -122,6 +222,7 @@
   padding: 3px 10px;
   border-radius: 999px;
   background: #141b2e;
+  border: 1px solid color-mix(in srgb, var(--hero-secondary-on-dark) 32%, transparent);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--mute);

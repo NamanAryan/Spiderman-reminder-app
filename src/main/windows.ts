@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, screen, shell } from 'electron'
-import { resourcePath } from './assets'
+import { activeAppName, activeHero, heroIcon } from './identity'
 
 const PRELOAD = join(__dirname, '../preload/index.js')
 const RENDERER_DIR = join(__dirname, '../renderer')
@@ -46,10 +46,12 @@ export function createMainWindow(show = true): BrowserWindow {
     minHeight: 520,
     center: true,
     show: false,
-    title: 'Spider Reminders',
+    // Both follow the active hero and are updated in place on a hero switch by
+    // `applyWindowIdentity`.
+    title: activeAppName(),
     // Without this, a dev run shows Electron's default atom in the title bar
     // and taskbar. Packaged builds get it from the exe, but set it either way.
-    icon: resourcePath('icon.png'),
+    icon: heroIcon(activeHero(), 'icon'),
     backgroundColor: '#0a0a0c',
     autoHideMenuBar: true,
     webPreferences: {

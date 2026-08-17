@@ -122,7 +122,11 @@ export function reopenReminder(id: string, dueAt: number): Reminder | null {
 // --- todos ------------------------------------------------------------------
 
 export function listTodos(): Todo[] {
-  return store.get('todos') ?? []
+  // Fields added in later versions are backfilled on read, the same way settings
+  // merge over defaults. Without this a todo written before snoozing existed has
+  // `snoozedUntil: undefined`, which fails both branches of the nudge filter and
+  // would quietly drop that todo out of nudges for good.
+  return (store.get('todos') ?? []).map((t) => ({ ...t, snoozedUntil: t.snoozedUntil ?? null }))
 }
 
 function saveTodos(todos: Todo[]): void {
@@ -144,7 +148,8 @@ export function createTodo(text: string, day: string = dayKey()): Todo {
     completedAt: null,
     createdAt: Date.now(),
     carriedFrom: null,
-    lastNudgedAt: null
+    lastNudgedAt: null,
+    snoozedUntil: null
   }
   saveTodos([...listTodos(), todo])
   return todo
@@ -180,11 +185,31 @@ export function markTodoNudged(id: string): void {
   updateTodo(id, { lastNudgedAt: Date.now() })
 }
 
-/** Today's still-open todos, least recently nudged first so nudges rotate. */
-export function pendingTodosForNudge(day: string = dayKey()): Todo[] {
+/**
+ * "Snooze" on a nudge popup. The todo stays on today's list — this only holds it
+ * back from being nudged again for a while, so quieting the interruption never
+ * quietly defers the task itself.
+ */
+export function snoozeTodo(id: string, minutes: number): Todo | null {
+  return updateTodo(id, { snoozedUntil: Date.now() + minutes * MINUTE })
+}
+
+/**
+ * Today's still-open todos, least recently nudged first so nudges rotate.
+ * Anything snoozed is held back until its time is up.
+ */
+export function pendingTodosForNudge(day: string = dayKey(), now = Date.now()): Todo[] {
   return listTodosForDay(day)
-    .filter((t) => !t.completed)
+    .filter((t) => !t.completed && (t.snoozedUntil === null || t.snoozedUntil <= now))
     .sort((a, b) => (a.lastNudgedAt ?? 0) - (b.lastNudgedAt ?? 0))
+}
+
+/**
+ * Open todos regardless of snooze, for the "+N more left today" note and the
+ * nudge loop's decision about whether there's anything left to do at all.
+ */
+export function openTodosForDay(day: string = dayKey()): Todo[] {
+  return listTodosForDay(day).filter((t) => !t.completed)
 }
 
 // --- day rollover -----------------------------------------------------------
@@ -215,7 +240,15 @@ export function resolveRollover(carryIds: string[], now = Date.now()): void {
   const carry = new Set(carryIds)
   const todos = listTodos().map((t) =>
     carry.has(t.id) && !t.completed && t.day < today
-      ? { ...t, day: today, carriedFrom: t.carriedFrom ?? t.day, lastNudgedAt: null }
+      ? {
+          ...t,
+          day: today,
+          carriedFrom: t.carriedFrom ?? t.day,
+          // A new day is a clean slate: it can be nudged again immediately, and
+          // yesterday's snooze doesn't carry across with it.
+          lastNudgedAt: null,
+          snoozedUntil: null
+        }
       : t
   )
   saveTodos(todos)
@@ -253,6 +286,19 @@ export function getSettings(): Settings {
 
 export function setSettings(patch: Partial<Settings>): Settings {
   const next = { ...getSettings(), ...patch }
+  if (patch.snoozePresets !== undefined) next.snoozePresets = normalisePresets(patch.snoozePresets)
   store.set('settings', next)
   return next
+}
+
+/**
+ * Snooze presets are a menu, so they have to be whole minutes, in range, unique
+ * and in order however they were entered. Capped at six because the popup menu
+ * is a small floating panel, not a scrolling list.
+ */
+function normalisePresets(presets: number[]): number[] {
+  const clean = presets
+    .map((n) => Math.round(n))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 10080)
+  return [...new Set(clean)].sort((a, b) => a - b).slice(0, 6)
 }

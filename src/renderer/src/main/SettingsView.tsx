@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '@renderer/shared/Icon'
 import { accelFromEvent, prettyAccelerator } from './accelerator'
-import type { AppInfo, Settings } from '@shared/types'
-import { fromTimeInput, toTimeInput } from '@shared/time'
+import type { AppInfo, PopupKind, Settings } from '@shared/types'
+import { formatSnooze, fromTimeInput, toTimeInput } from '@shared/time'
+import { HeroAnimation } from '@renderer/shared/HeroAnimation'
+import {
+  appName,
+  getHero,
+  HERO_LIST,
+  heroCssVars,
+  isPlaceholder,
+  type HeroId
+} from '@shared/heroes'
+import { speak, TONES, type Tone } from '@shared/voice'
 
 interface Props {
   settings: Settings
@@ -16,6 +27,11 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
     setShortcutError(result.shortcutFailed)
   }
 
+  /** Null clears the pin, so that kind follows the global default again. */
+  function setOverride(kind: PopupKind, heroId: HeroId | null): void {
+    void patch({ heroOverrides: { ...settings.heroOverrides, [kind]: heroId } })
+  }
+
   return (
     <div className="page page-narrow">
       <header className="page-head">
@@ -24,6 +40,98 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
           <p className="page-sub">Everything stays on this machine.</p>
         </div>
       </header>
+
+      <Section title="Hero" note="Who drops in when something fires.">
+        <div className="set-field is-stacked">
+          <div className="set-field-text">
+            <span className="set-label">Default hero</span>
+            <span className="set-hint">
+              Used for anything without its own override below. Pick one to see how they
+              arrive and what they sound like.
+            </span>
+          </div>
+
+          <div className="hero-picker">
+            <HeroPreview heroId={settings.heroId} tone={settings.tone} />
+
+            <div className="hero-grid" role="radiogroup" aria-label="Default hero">
+              {HERO_LIST.map((hero) => {
+                const selected = settings.heroId === hero.id
+                return (
+                  <button
+                    key={hero.id}
+                    role="radio"
+                    aria-checked={selected}
+                    className={`hero-card${selected ? ' is-on' : ''}`}
+                    style={heroCssVars(hero) as React.CSSProperties}
+                    onClick={() => void patch({ heroId: hero.id })}
+                  >
+                    {/* Split disc: primary on the left, secondary on the right. */}
+                    <span
+                      className="hero-swatch"
+                      title={`Primary ${hero.primaryColor}, secondary ${hero.secondaryColor}`}
+                    />
+                    <span className="hero-card-text">
+                      <span className="hero-name">{hero.name}</span>
+                      <span className="hero-meta">
+                        {isPlaceholder(hero) ? 'Placeholder art' : 'Own artwork'}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <Field
+          label="Scheduled reminders"
+          hint="Pin a different hero to reminders you set yourself."
+          control={
+            <HeroSelect
+              value={settings.heroOverrides?.reminder ?? null}
+              fallback={settings.heroId}
+              onChange={(id) => setOverride('reminder', id)}
+              label="Hero for scheduled reminders"
+            />
+          }
+        />
+        <Field
+          label="Random nudges"
+          hint="Pin a different hero to the nudges about today's list."
+          control={
+            <HeroSelect
+              value={settings.heroOverrides?.nudge ?? null}
+              fallback={settings.heroId}
+              onChange={(id) => setOverride('nudge', id)}
+              label="Hero for random nudges"
+            />
+          }
+        />
+
+        <Field
+          label="Tone"
+          hint={
+            settings.tone === 'plain'
+              ? 'Neutral wording. The hero still appears, but speaks like a task manager.'
+              : 'Each hero has their own lines for reminders, nudges and empty screens.'
+          }
+          control={
+            <select
+              className="field-input is-hero"
+              aria-label="Tone of voice"
+              value={settings.tone}
+              onChange={(e) => void patch({ tone: e.target.value as Tone })}
+            >
+              {TONES.map((tone) => (
+                <option key={tone.id} value={tone.id}>
+                  {tone.label}
+                </option>
+              ))}
+            </select>
+          }
+        />
+      </Section>
 
       <Section title="Do not disturb" note="Silences everything, both kinds.">
         <Field
@@ -145,7 +253,7 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
         />
         <Field
           label="Snooze length"
-          hint="How far Snooze pushes a scheduled reminder out."
+          hint="The one-click default. On a reminder it moves the next fire; on a nudge it just stops the nudging for a while — the todo stays on today's list."
           control={
             <div className="inline-fields">
               <input
@@ -162,6 +270,34 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
               />
               <span className="dash-sep">min</span>
             </div>
+          }
+        />
+
+        <div className="set-field is-stacked">
+          <div className="set-field-text">
+            <span className="set-label">Other snooze lengths</span>
+            <span className="set-hint">
+              Offered behind the arrow next to Snooze. Remove them all to leave just the
+              one-click default.
+            </span>
+          </div>
+          <PresetEditor
+            presets={settings.snoozePresets ?? []}
+            onChange={(next) => void patch({ snoozePresets: next })}
+          />
+        </div>
+      </Section>
+
+      <Section title="Progress" note="Streaks and totals on the Today screen.">
+        <Field
+          label="Show the stats widget"
+          hint="Current streak, today's progress, the week's total and your best run. A streak is a run of days where you cleared the whole list."
+          control={
+            <Toggle
+              checked={settings.statsWidget}
+              onChange={(v) => void patch({ statsWidget: v })}
+              label="Show the stats widget on Today"
+            />
           }
         />
       </Section>
@@ -196,7 +332,7 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
             <Toggle
               checked={settings.autoLaunch}
               onChange={(v) => void patch({ autoLaunch: v })}
-              label="Start Spider Reminders when Windows starts"
+              label={`Start ${appName(getHero(settings.heroId))} when Windows starts`}
             />
           }
         />
@@ -209,7 +345,7 @@ export function SettingsView({ settings, info }: Props): React.JSX.Element {
 
       {info && (
         <p className="page-foot">
-          Spider Reminders {info.version} · {info.platform}
+          {appName(getHero(settings.heroId))} {info.version} · {info.platform}
         </p>
       )}
     </div>
@@ -257,6 +393,182 @@ function Field({
       </div>
       <div className="set-control">{control}</div>
     </div>
+  )
+}
+
+/**
+ * The selected hero, as they'll actually appear: their artwork, their accent, and
+ * a line from their own bank in the current tone.
+ *
+ * Only the selected hero is rendered, not one preview per card. Six copies of a
+ * 225KB inlined SVG would be over a megabyte of DOM on a settings page, and the
+ * choice is easier to judge from one figure at a usable size anyway.
+ */
+function HeroPreview({ heroId, tone }: { heroId: HeroId; tone: Tone }): React.JSX.Element {
+  const hero = getHero(heroId)
+  // Bumping this replays the drop and rolls a different line from the bank.
+  const [take, setTake] = useState(0)
+  const seed = `${hero.id}-${take}`
+
+  return (
+    <div className="hero-preview" style={heroCssVars(hero) as React.CSSProperties}>
+      <div className="hero-preview-stage">
+        <span className="hero-preview-thread" aria-hidden="true" />
+        <HeroAnimation hero={hero} width={52} playToken={seed} />
+      </div>
+
+      <p className="hero-preview-line">
+        {speak('reminder', 'call the dentist', seed, hero.id, tone)}
+      </p>
+
+      <button
+        className="hero-preview-again"
+        onClick={() => setTake((t) => t + 1)}
+        title="Replay the drop and roll another line"
+      >
+        Again
+      </button>
+
+      {/* Which colour does what, since the two roles aren't guessable from a
+          swatch alone. Shows the configured values, not the on-dark variants. */}
+      <dl className="hero-roles">
+        <div className="hero-role">
+          <dt>
+            <span className="hero-role-dot is-primary" aria-hidden="true" />
+            Primary
+          </dt>
+          <dd className="tnum">{hero.primaryColor}</dd>
+          <dd className="hero-role-use">rim, thread, streak</dd>
+        </div>
+        <div className="hero-role">
+          <dt>
+            <span className="hero-role-dot is-secondary" aria-hidden="true" />
+            Secondary
+          </dt>
+          <dd className="tnum">{hero.secondaryColor}</dd>
+          <dd className="hero-role-use">buttons, highlights</dd>
+        </div>
+      </dl>
+
+      {isPlaceholder(hero) && (
+        <p className="hero-preview-note">
+          Borrowing Spider-Man&apos;s animation, tinted to {hero.name}&apos;s primary. Point{' '}
+          <code>lottiePath</code> at a real file and this note disappears.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The snooze-preset chips. Sorting and de-duplication happen on write in the
+ * main process, so this only has to reject what isn't a usable number and let
+ * the round-trip decide the final order.
+ */
+function PresetEditor({
+  presets,
+  onChange
+}: {
+  presets: number[]
+  onChange: (next: number[]) => void
+}): React.JSX.Element {
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  function add(): void {
+    const minutes = Number(draft.trim())
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) {
+      setError('Enter a whole number of minutes, from 1 to 10080 (a week).')
+      return
+    }
+    if (presets.includes(Math.round(minutes))) {
+      setError('That one’s already in the list.')
+      return
+    }
+    if (presets.length >= 6) {
+      setError('Six is the most the popup menu can show.')
+      return
+    }
+    setError(null)
+    setDraft('')
+    onChange([...presets, Math.round(minutes)])
+  }
+
+  return (
+    <div className="presets">
+      <div className="preset-chips">
+        {presets.length === 0 && <span className="preset-empty">No alternatives.</span>}
+        {presets.map((minutes) => (
+          <span key={minutes} className="preset-chip tnum">
+            {formatSnooze(minutes)}
+            <button
+              className="preset-remove"
+              aria-label={`Remove ${formatSnooze(minutes)} snooze option`}
+              onClick={() => onChange(presets.filter((m) => m !== minutes))}
+            >
+              <Icon name="close" size={10} />
+            </button>
+          </span>
+        ))}
+      </div>
+
+      <div className="inline-fields">
+        <input
+          type="number"
+          className="field-input is-tight"
+          min={1}
+          max={10080}
+          placeholder="20"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setError(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          aria-label="New snooze length in minutes"
+        />
+        <span className="dash-sep">min</span>
+        <button className="btn" onClick={add} disabled={draft.trim() === ''}>
+          Add
+        </button>
+      </div>
+
+      {error && <p className="warn">{error}</p>}
+    </div>
+  )
+}
+
+/** Hero picker for one popup kind. The empty value means "follow the default". */
+function HeroSelect({
+  value,
+  fallback,
+  onChange,
+  label
+}: {
+  value: HeroId | null
+  fallback: HeroId
+  onChange: (id: HeroId | null) => void
+  label: string
+}): React.JSX.Element {
+  return (
+    <select
+      className="field-input is-hero"
+      aria-label={label}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as HeroId))}
+    >
+      <option value="">Same as default ({getHero(fallback).name})</option>
+      {HERO_LIST.map((hero) => (
+        <option key={hero.id} value={hero.id}>
+          {hero.name}
+        </option>
+      ))}
+    </select>
   )
 }
 
